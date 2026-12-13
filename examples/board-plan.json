@@ -1,0 +1,181 @@
+{
+  "schema_version": 1,
+  "source": {
+    "model_path": "C:\\CAD\\Demo.iam"
+  },
+  "settings": {
+    "sections": [
+      "steps"
+    ],
+    "paper": "A4"
+  },
+  "components": [
+    {
+      "id": "Panel:1",
+      "name": "底板",
+      "code": "A01",
+      "spec": "600 × 300 × 18 mm，▲ 為正面上緣標記",
+      "size_mm": [
+        600,
+        300,
+        18
+      ],
+      "stock": "raw",
+      "required_holes": [
+        "H1",
+        "H2",
+        "H3",
+        "H4"
+      ],
+      "thumbnail": "A01.png",
+      "hole_specs": {
+        "H1": {
+          "x": 40,
+          "y": 30,
+          "face": "正面",
+          "diameter": 5,
+          "depth": "through"
+        },
+        "H2": {
+          "x": 560,
+          "y": 30,
+          "face": "正面",
+          "diameter": 5,
+          "depth": "through"
+        },
+        "H3": {
+          "x": 40,
+          "y": 270,
+          "face": "正面",
+          "diameter": 5,
+          "depth": "through"
+        },
+        "H4": {
+          "x": 560,
+          "y": 270,
+          "face": "正面",
+          "diameter": 5,
+          "depth": "through"
+        }
+      }
+    },
+    {
+      "id": "Plug:1",
+      "code": "B02",
+      "name": "裝飾孔塞",
+      "spec": "適用 Ø5 mm 孔，白色",
+      "stock": "ready",
+      "thumbnail": "B02.png"
+    },
+    {
+      "id": "Plug:2",
+      "code": "B02",
+      "name": "裝飾孔塞",
+      "spec": "適用 Ø5 mm 孔，白色",
+      "stock": "ready",
+      "thumbnail": "B02.png"
+    },
+    {
+      "id": "Plug:3",
+      "code": "B02",
+      "name": "裝飾孔塞",
+      "spec": "適用 Ø5 mm 孔，白色",
+      "stock": "ready",
+      "thumbnail": "B02.png"
+    },
+    {
+      "id": "Plug:4",
+      "code": "B02",
+      "name": "裝飾孔塞",
+      "spec": "適用 Ø5 mm 孔，白色",
+      "stock": "ready",
+      "thumbnail": "B02.png"
+    }
+  ],
+  "steps": [
+    {
+      "id": "S001",
+      "title": "底板定位與鑽孔",
+      "action": "drill",
+      "uses": [
+        "Panel:1"
+      ],
+      "add": [],
+      "tools": [
+        "600 mm 鋼尺",
+        "直角尺",
+        "鉛筆",
+        "電鑽",
+        "Ø5 mm 鑽頭",
+        "夾具",
+        "墊板"
+      ],
+      "instructions": "依圖標出孔心，核對邊距。夾牢底板與墊板，垂直鑽孔。停機後鬆夾、移除墊板並清屑。",
+      "holes": [
+        {
+          "id": "H1",
+          "x": 40,
+          "y": 30,
+          "face": "正面",
+          "diameter": 5,
+          "depth": "through"
+        },
+        {
+          "id": "H2",
+          "x": 560,
+          "y": 30,
+          "face": "正面",
+          "diameter": 5,
+          "depth": "through"
+        },
+        {
+          "id": "H3",
+          "x": 40,
+          "y": 270,
+          "face": "正面",
+          "diameter": 5,
+          "depth": "through"
+        },
+        {
+          "id": "H4",
+          "x": 560,
+          "y": 270,
+          "face": "正面",
+          "diameter": 5,
+          "depth": "through"
+        }
+      ],
+      "check": "四孔貫穿，水平中心距 520 mm、垂直中心距 240 mm。",
+      "top_marker": true
+    },
+    {
+      "id": "S002",
+      "title": "確認底板方向",
+      "add": [
+        "Panel:1"
+      ],
+      "tools": [],
+      "instructions": "沿用剛鑽孔的底板，平放桌上，正面朝上，▲ 在遠離自己的長邊。",
+      "check": "▲ 在上緣，四孔都未遮蔽。"
+    },
+    {
+      "id": "S003",
+      "title": "壓入四個裝飾孔塞",
+      "uses": [
+        "Panel:1"
+      ],
+      "add": [
+        "Plug:1",
+        "Plug:2",
+        "Plug:3",
+        "Plug:4"
+      ],
+      "tools": [],
+      "after": [
+        "S002"
+      ],
+      "instructions": "從底板正面將四個白色孔塞分別對準四角的孔，圓帽朝上，逐一用手壓入。",
+      "check": "四個孔塞的圓帽底面皆貼合板面，無翹起。"
+    }
+  ]
+}

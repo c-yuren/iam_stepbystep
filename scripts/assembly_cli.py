@@ -12,7 +12,9 @@ import pathlib
 import sys
 from datetime import datetime, timezone
 
-VERSION = "0.1.0"
+from buildability import ACTIONS, audit
+
+VERSION = "0.2.0"
 DEFAULT_SETTINGS = {
     "audience": "general", "style": "ikea", "language": "zh-TW",
     "paper": "A3", "orientation": "landscape", "layout": "adaptive",
@@ -76,8 +78,21 @@ def evaluate(plan, job=None):
             errors.append(f"重複的 Step id: {stepid}")
         seen_ids.add(stepid)
         adds = step.get("add", [])
-        if not adds:
-            errors.append(f"{stepid} 沒有新增零件")
+        refs = step.get("uses", [])
+        op = step.get("action", "assemble")
+        if not isinstance(stepid, str) or not stepid.strip():
+            errors.append("缺少步驟編號")
+        if not all(isinstance(xs, list) and all(isinstance(x, str) for x in xs)
+                   for xs in (refs, adds)):
+            errors.append(f"{stepid} add / uses 須為零件編號清單")
+            continue
+        if op not in ACTIONS or (op == "assemble" and not adds) or (
+                op != "assemble" and (adds or not refs)):
+            errors.append(f"{stepid} 組裝須有 add，其他操作僅用 uses，請確認 action")
+        if len(set(refs)) != len(refs) or set(refs) - known or set(refs) & set(adds):
+            errors.append(f"{stepid} uses 未知或重複")
+        if op != "drill" and step.get("holes"):
+            errors.append(f"{stepid} 孔位必須放在 drill 步驟")
         for compid in adds:
             if compid not in known:
                 errors.append(f"{stepid} 使用不存在的 occurrence: {compid}")
@@ -102,8 +117,9 @@ def evaluate(plan, job=None):
             target = pathlib.Path(entry.get("path", ""))
             if not target.is_file() or (entry.get("sha256") and file_hash(target) != entry["sha256"]):
                 errors.append(f"{suffix.upper()} 成果不存在或 hash 不一致")
-    return {"errors": errors, "warnings": warnings, "valid": not errors,
-            "release_ready": not errors and not warnings}
+    blockers = audit(plan) if not errors else []
+    return {"blockers": blockers, "errors": errors, "warnings": warnings, "valid": not errors,
+            "release_ready": not errors and not warnings and not blockers}
 
 
 def cmd_init(args):
@@ -147,9 +163,58 @@ def cmd_validate(args):
         print("ERROR:", e)
     for w in report["warnings"]:
         print("WARN:", w)
+    for item in report["blockers"]:
+        print("BLOCKER", item["at"], item["reason"])
     print("Schema/Data:", "PASS" if report["valid"] else "FAIL")
     print("Release:", "READY" if report["release_ready"] else "NOT READY")
     return 0 if report["valid"] else 2
+
+
+def cmd_blind(args):
+    """Export only information a first-time builder would receive."""
+    import zipfile
+
+    job = pathlib.Path(args.job).resolve()
+    plan = read_json(job / "plan.json")
+    report = evaluate(plan)
+    if report["errors"] or report["blockers"]:
+        raise ValueError("請先執行 audit 並排除阻塞項目")
+    pdf = job / "output" / "IKEA_Layout_DRAFT.pdf"
+    if not pdf.is_file():
+        raise ValueError("請先產生視覺 PDF")
+    manifest = read_json(job / "output" / "layout.json")
+    if (manifest["plan"] != file_hash(job / "plan.json") or
+            manifest["pdf"] != file_hash(pdf) or manifest["missing"]):
+        raise ValueError("計畫或 PDF 已變更，或仍有缺圖，請重新產生完整版本")
+    stock = {}
+    for part in plan["components"]:
+        key = (part.get("code") or part["id"], part["name"], part["spec"],
+               "需加工" if part["stock"] == "raw" else "成品")
+        stock[key] = stock.get(key, 0) + 1
+    lines = ["備料表"] + ["  ".join(k) + f" × {n}" for k, n in stock.items()]
+    tools = sorted({tool for step in plan["steps"] for tool in step["tools"]})
+    lines += ["", "工具", *tools, "", "獨立試讀，請勿查看原始模型、計畫或向設計者求解。",
+              "逐步記錄拿取的零件、方向、位置、操作、工具及驗收結果。",
+              "遇到歧義請停下，列出頁碼、步驟、缺少資訊及可能解讀，禁止自行補值。",
+              "記錄回翻次數及未用材料。紙上試讀與實際試裝請分開記錄。"]
+    dest = job / "output" / "blind-review.zip"
+    with zipfile.ZipFile(dest, "x") as bundle:
+        bundle.write(pdf, "manual.pdf")
+        bundle.writestr("review.txt", "\ufeff" + "\n".join(lines))
+    print(dest)
+
+
+def cmd_audit(args):
+    job = pathlib.Path(args.job).resolve()
+    report = evaluate(read_json(job / "plan.json"), job)
+    save_json(job / "audit.json", report)
+    for error in report["errors"]:
+        print("ERROR", error)
+    for item in report["blockers"]:
+        print("BLOCKER", item["at"], item["reason"])
+    if report["errors"] or report["blockers"]:
+        return 2
+    print("已宣告的施工資料檢查通過，仍需獨立試讀與實作驗證")
 
 
 def cmd_approve(args):
@@ -174,10 +239,10 @@ def cmd_preview(args):
     rows = []
     for i, step in enumerate(plan["steps"]):
         y = 125 + i*130
-        newparts = ", ".join(step.get("add", []))
+        newparts = ", ".join(step.get("add", []) + step.get("uses", []))
         rows += [f'<rect x="35" y="{y-30}" width="780" height="100" rx="10" fill="white" stroke="#a2aab4"/>',
                  f'<text x="56" y="{y}" font-size="22">{html.escape(step["id"])} — {html.escape(step["title"])}</text>',
-                 f'<text x="56" y="{y+34}" font-size="15" fill="#495866">新增：{html.escape(newparts)}</text>']
+                 f'<text x="56" y="{y+34}" font-size="15" fill="#495866">本步：{html.escape(newparts)}</text>']
     height = 155 + len(plan["steps"])*130
     svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="850" height="{height}" viewBox="0 0 850 {height}">
 <rect width="100%" height="100%" fill="#f4f5f7"/>
@@ -196,7 +261,7 @@ def cmd_release(args):
     if not (job / "result.json").exists():
         raise ValueError("尚無 Inventor DWG/PDF 成果；不可 Released")
     if not report["release_ready"]:
-        raise ValueError("未達發布條件：" + "; ".join(report["errors"] + report["warnings"]))
+        raise ValueError("未達發布條件：" + "; ".join(report["errors"] + report["warnings"] + [b["at"] + " " + b["reason"] for b in report["blockers"]]))
     if not args.reviewer:
         raise ValueError("正式發布需具名審核者")
     plan["document_status"] = "Released"
@@ -225,7 +290,7 @@ def main(argv=None):
     p.add_argument("--snapshot", required=True)
     p.add_argument("--job", required=True)
     p.set_defaults(fn=cmd_init)
-    for name, func in [("validate", cmd_validate), ("preview", cmd_preview),
+    for name, func in [("blind", cmd_blind), ("audit", cmd_audit), ("validate", cmd_validate), ("preview", cmd_preview),
                        ("status", cmd_status), ("release", cmd_release)]:
         p = sub.add_parser(name)
         p.add_argument("--job", required=True)

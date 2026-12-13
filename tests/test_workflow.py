@@ -26,7 +26,10 @@ class WorkflowTests(unittest.TestCase):
             self.assertEqual(cli.main(["validate", "--job", str(job)]), 0)
             self.assertFalse(cli.read_json(job / "validation.json")["release_ready"])
             self.assertEqual(cli.main(["approve", "--job", str(job), "--step", "all", "--reviewer", "Tester"]), 0)
-            self.assertTrue(cli.evaluate(cli.read_json(job / "plan.json"))["release_ready"])
+            report = cli.evaluate(cli.read_json(job / "plan.json"))
+            self.assertFalse(report["release_ready"])
+            self.assertTrue(report["blockers"])
+            self.assertFalse(report["warnings"])
             self.assertEqual(cli.main(["preview", "--job", str(job)]), 0)
             self.assertIn("不是 CAD 幾何圖", (job / "preview-steps.svg").read_text(encoding="utf-8"))
 

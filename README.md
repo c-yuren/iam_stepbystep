@@ -1,6 +1,37 @@
-# Inventor Assembly Instructions Skill — v0.1.0
+# Inventor Assembly Instructions Skill — v0.2.0
 
 > **可執行的早期原型**：JSON 步驟管理及驗證已可執行，Inventor 工作副本的原生 DWG/PDF Adapter 尚需在你安裝 Inventor 2027 的 Windows PC 上驗證。它還不是完整的 IKEA 自動組裝說明書生成器。
+
+## v0.2 離線施工審查
+
+不需啟動 Inventor。先核對來料與設計需求，再編排工序。下列 PowerShell 範例從未鑽孔底板開始，示範四孔定位與孔塞安裝。範例數字與插圖僅供測試，並非工程規格或 CAD 截圖。
+
+```powershell
+python -m pip install reportlab
+New-Item -ItemType Directory board-job -ErrorAction Stop
+Copy-Item examples/board-plan.json board-job/plan.json
+Copy-Item examples/visuals board-job/visuals -Recurse
+python scripts/assembly_cli.py audit --job board-job
+python scripts/render_ikea_pdf.py --job board-job
+python scripts/assembly_cli.py blind --job board-job
+```
+
+- `validate` 保留原有資料結構檢查的退出碼。缺漏記在 blockers，阻擋 release，具名核准也不能消除。舊計畫仍可預覽，發布前須補齊新欄位。
+- `audit` 將結果寫入 audit.json。結構錯誤或施工阻塞時退出碼為 2。人工審核警告單獨列出。可刪除範例 S001 再跑一次，S002 應指出缺少 H1 至 H4。
+- `blind` 產生 output/blind-review.zip，僅含 manual.pdf、含備料與工具清單的 review.txt。缺圖、計畫或 PDF 雜湊已改變會拒絕打包。請只把此包交給未參與設計的人，記錄每一步的歧義與回翻次數，修正後以新工作區重測。工具不會自動送出或代簽。
+- 視覺 PDF 每步一頁，過長時拒絕輸出並提示拆步，維持 DRAFT。原生 DWG Adapter 僅支援純組裝。自動孔位圖只支援單一平面直孔，不含沉頭、攻牙、公差及加工參數推導。
+
+### 計畫欄位
+
+| 位置 | 用法 |
+|---|---|
+| components | 每一實例有唯一 id、name、spec、stock（ready 成品或 raw 待加工）。選填 code 和 visuals 下的 thumbnail 檔名。同料號同規格的零件卡合計數量。 |
+| 加工需求 | 先從獨立的設計依據列出 required_holes 孔號、requires 前置作業編號。raw 至少要有一項。size_mm 依面向加工面的寬、高、厚排列。 |
+| steps | 每步具備 id、title、instructions、tools（免工具填空陣列）、check。after 列出必須先完成的步驟。 |
+| action | 預設 assemble，以 add 首次安裝，每個實例只裝一次。uses 引用既有零件。prepare、measure、mark、cut、drill、tap、orient、fasten、adjust、inspect、test 只用 uses，不新增零件。fasten 的 stage 為 temporary 或 final。 |
+| drill | uses 指定單件。holes 每孔填 id、face、x、y、diameter、depth（through 或盲孔深度）。面向加工面，以左下為原點，向右、向上為正，單位 mm。自動示意圖不能直接當 1:1 模板。 |
+
+審查只核對已宣告需求。若設計資料和步驟同時漏掉相同孔，規則無法找回。仍需獨立核對原始設計、工具可達性、實際孔徑與安裝順序，並進行真人試裝。
 
 ## 需求
 
@@ -82,3 +113,15 @@ python scripts/render_ikea_pdf.py --job demo-job --require-images
 `--require-images` 要求每步均有實際圖片，否則報錯。拿掉此開關可建立帶「缺少 CAD 圖」佔位框的布局草稿。產物為 `output/IKEA_Layout_DRAFT.pdf`，**刻意不可當成正式的工程 PDF**。
 
 如已確認安裝路徑，可以在各步的 `visual.arrows` 用 0–1 相對於圖片的座標提供箭頭（例：`{"from":[0.2,0.3],"to":[0.6,0.7]}`）；僅在該步經人員核准時繪製，否則拒絕。未提供可靠方向時不畫箭頭。
+
+## 離線互動版
+
+執行 `python scripts/render_html.py --job board-job`。用瀏覽器開啟 output/manual.html，圖片已內嵌。支援步驟切換、圖面放大與完成勾選。進度存於目前瀏覽器，受本機儲存權限限制。請以 PDF 作列印版。HTML 不支援額外的箭頭圖層，請使用已標註的 PNG。
+
+有待加工孔時，每個零件須另填 hole_specs，以孔號對應 face、x、y、diameter、depth。應從設計依據獨立填寫，勿從待驗工序自動複製。系統比對名義尺寸，未判斷實際公差。範例使用假設設計值。
+
+## 圖面尺寸標註
+
+規則排列、同面同規格的單孔或最多兩排兩列板孔，版面空間足夠時由 dimensions.py 共用繪圖資料產生 PDF 與 HTML。以鄰近板邊標孔心距，中心標示孔徑、數量及深度。▲ 表示上緣，僅在 top_marker 為 true 時繪出。單位 mm，請依尺寸施工，不得按畫面比例量取。HTML 點圖可放大，展開「孔位座標表」可核對原始資料。
+
+混合孔型、密集孔位、外部 PNG 或尺寸圖無法容納時，保留詳細座標資料。必要時請拆分步驟或提供局部視圖。示意圖未驗證實際加工公差。

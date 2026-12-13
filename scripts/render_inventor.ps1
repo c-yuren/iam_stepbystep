@@ -36,6 +36,9 @@ if ($source.StartsWith($jobPrefix,[StringComparison]::OrdinalIgnoreCase)) {throw
 if ($plan.settings.paper -notin @('A3','A4')) {throw "MVP 僅支援 A3/A4"}
 if ($plan.settings.orientation -notin @('landscape','portrait')) {throw "不支援的紙張方向"}
 foreach ($step in $plan.steps) {
+    if ($step.PSObject.Properties['action'] -and $step.action -ne 'assemble') {
+        throw "此 Adapter 不支援加工或檢驗頁，請使用 render_ikea_pdf.py。"
+    }
     if ($step.visual.mode -ne 'cumulative' -or $step.visual.camera -ne 'iso') {
         throw "MVP 不支援 $($step.id) 的視圖模式；不得悄悄退回其他風格"
     }
